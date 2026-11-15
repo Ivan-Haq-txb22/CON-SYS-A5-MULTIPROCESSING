@@ -98,3 +98,102 @@ class DAGTask
     }
 }
 
+class DAGAnalyzer 
+{
+    private final DAGTask task;
+    private final Map<String, Double> longestPathMemo;
+
+    public DAGAnalyzer(DAGTask task) 
+    {
+        this.task = task;
+        this.longestPathMemo = new HashMap<>();
+    }
+
+    public double calculateTotalWork()
+    {
+        double total = 0.0;
+        for (DAGNode node : task.getNodes().values()) 
+        {
+            total += node.getExecutionCost();
+        }
+        return total;
+    }
+
+    private double longestPathFrom(String nodeId) 
+    {
+        if (longestPathMemo.containsKey(nodeId)) 
+        {
+            return longestPathMemo.get(nodeId);
+        }
+
+        double longestSuccessorPath = 0.0;
+        for (String successor : task.getSuccessors(nodeId)) 
+        {
+            longestSuccessorPath = Math.max(longestSuccessorPath, longestPathFrom(successor));
+        }
+
+        double result = task.getNodes().get(nodeId).getExecutionCost() + longestSuccessorPath;
+        longestPathMemo.put(nodeId, result);
+        return result;
+    }
+
+    public double calculateCriticalPath() 
+    {
+        longestPathMemo.clear();
+        return longestPathFrom(task.getRoot());
+    }
+
+    public List<String> getAllPaths() 
+    {
+        List<String> paths = new ArrayList<>();
+        enumeratePaths(task.getRoot(), new ArrayList<>(), paths);
+        return paths;
+    }
+
+    private void enumeratePaths(String current, List<String> path, List<String> paths) 
+    {
+        path.add(current);
+        if (current.equals(task.getSink())) 
+        {
+            paths.add(String.join(" -> ", path));
+        } 
+        else 
+        {
+            for (String next : task.getSuccessors(current)) 
+            {
+                enumeratePaths(next, path, paths);
+            }
+        }
+        path.remove(path.size() - 1);
+    }
+
+    public boolean isFeasible(double criticalPath) 
+    {
+        return criticalPath <= task.getDeadline();
+    }
+
+    public boolean isHighWorkload(double totalWork) 
+    {
+        return totalWork / task.getDeadline() > 1.0;
+    }
+
+    public double calculateMinimumCores(double totalWork, double criticalPath) 
+    {
+        double numerator = totalWork - criticalPath;
+        double denominator = task.getDeadline() - criticalPath;
+
+        if (Math.abs(denominator) < 1.0e-12) 
+        {
+            if (numerator > 0.0) 
+            {
+                return Double.POSITIVE_INFINITY;
+            }
+            return 1.0;
+        }
+        if (denominator < 0.0) 
+        {
+            return Double.NaN;
+        }
+        return Math.ceil(numerator / denominator);
+    }
+}
