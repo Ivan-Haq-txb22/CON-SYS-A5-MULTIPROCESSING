@@ -222,3 +222,53 @@ class AmdahlLaw
         return serialFraction == 0.0 ? Double.POSITIVE_INFINITY : 1.0 / serialFraction;
     }
 }
+
+class ArrayReductionRunnable implements Runnable 
+{
+    private final int[] array;
+    private final int start;
+    private final int end;
+    private int localMin;
+    private int localMax;
+
+    public ArrayReductionRunnable(int[] array, int start, int end) 
+    {
+        this.array = array;
+        this.start = start;
+        this.end = end;
+        this.localMin = Integer.MAX_VALUE;
+        this.localMax = Integer.MIN_VALUE;
+    }
+
+    @Override
+    public void run() 
+    {
+        int min = Integer.MAX_VALUE;
+        int max = Integer.MIN_VALUE;
+
+        for (int i = start; i < end; i++) 
+        {
+            if (array[i] < min) 
+            {
+                min = array[i];
+            }
+            if (array[i] > max) 
+            {
+                max = array[i];
+            }
+        }
+
+        localMin = min;
+        localMax = max;
+    }
+
+    public int getLocalMin() 
+    {
+        return localMin;
+    }
+
+    public int getLocalMax() 
+    {
+        return localMax;
+    }
+}
