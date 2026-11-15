@@ -5,12 +5,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.SplittableRandom;
 
-public class Main {
-    public static void main(String[] args) {
-        System.out.println("Hello, World!");
-    }
-}
-
 class DAGNode 
 {
     private final String id;
@@ -320,3 +314,214 @@ class BenchmarkResult
         return maximum;
     }
 }
+
+
+public class Main 
+{
+    private static final int ARRAY_SIZE = 1_000_000;
+    private static final int RANDOM_MIN = 1;
+    private static final int RANDOM_MAX = 1_000_000_000;
+    private static final double BENCHMARK_SERIAL_FRACTION = 0.05;
+
+    public static void main(String[] args) 
+    {
+        runPartOne();
+        runPartTwo();
+    }
+
+    private static void runPartOne() 
+    {
+        System.out.println("====================================================");
+        System.out.println("PART 1: REAL-TIME DAG ANALYSIS");
+        System.out.println("====================================================");
+
+        DAGTask task = new DAGTask(15.0, 20.0, "v1", "v7");
+        task.addNode("v1", 3.0);
+        task.addNode("v2", 4.0);
+        task.addNode("v3", 6.0);
+        task.addNode("v4", 5.0);
+        task.addNode("v5", 3.0);
+        task.addNode("v6", 4.0);
+        task.addNode("v7", 2.0);
+
+        task.addEdge("v1", "v2");
+        task.addEdge("v1", "v3");
+        task.addEdge("v1", "v4");
+        task.addEdge("v2", "v5");
+        task.addEdge("v3", "v5");
+        task.addEdge("v3", "v6");
+        task.addEdge("v4", "v6");
+        task.addEdge("v5", "v7");
+        task.addEdge("v6", "v7");
+
+        DAGAnalyzer analyzer = new DAGAnalyzer(task);
+        double totalWork = analyzer.calculateTotalWork();
+        double criticalPath = analyzer.calculateCriticalPath();
+
+        System.out.printf(Locale.US, "Deadline (D1): %.2f ms%n", task.getDeadline());
+        System.out.printf(Locale.US, "Period (T1):   %.2f ms%n", task.getPeriod());
+        System.out.printf(Locale.US, "Total work (C1): %.2f ms%n", totalWork);
+
+        System.out.println("\nAll root-to-sink paths:");
+        for (String path : analyzer.getAllPaths()) 
+        {
+            String[] nodes = path.split(" -> ");
+            double duration = 0.0;
+            for (String nodeId : nodes) 
+            {
+                duration += task.getNodes().get(nodeId).getExecutionCost();
+            }
+            System.out.printf(Locale.US, "  %-24s = %.2f ms%n", path, duration);
+        }
+
+        System.out.printf(Locale.US, "Critical path (L1): %.2f ms%n", criticalPath);
+        System.out.println("Critical-path deadline condition: " + (analyzer.isFeasible(criticalPath) ? "PASS (L1 <= D1)" : "FAIL (L1 > D1)"));
+        System.out.printf(Locale.US, "Workload ratio (C1 / D1): %.2f%n", totalWork / task.getDeadline());
+        System.out.println("High-workload task (C1 / D1 > 1): " + (analyzer.isHighWorkload(totalWork) ? "YES" : "NO"));
+
+        double minimumCores = analyzer.calculateMinimumCores(totalWork, criticalPath);
+        if (Double.isInfinite(minimumCores)) 
+        {
+            System.out.println("Federated Scheduling core bound: No finite core count (division by zero)");
+            System.out.println("Reason: C1 > L1 and D1 - L1 = 0, so the supplied bound is unbounded.");
+        } 
+        else if (Double.isNaN(minimumCores)) 
+        {
+            System.out.println("Federated Scheduling core bound: Undefined because L1 > D1.");
+        }
+        else 
+        {
+            System.out.printf(Locale.US, "Minimum dedicated cores (m1): %.0f%n", minimumCores);
+        }
+
+        System.out.println("\nAmdahl's Law (20% serial portion):");
+        if (Double.isInfinite(minimumCores)) 
+        {
+            System.out.println("Finite-core speedup: Not defined because the core bound is unbounded.");
+        } 
+        else if (!Double.isNaN(minimumCores)) 
+        {
+            System.out.printf(Locale.US, "Speedup using m1 cores: %.4fx%n", AmdahlLaw.calculateSpeedup(0.20, minimumCores));
+        }
+        System.out.printf(Locale.US, "Asymptotic speedup limit: %.4fx%n", AmdahlLaw.calculateLimit(0.20));
+        System.out.println();
+    }
+
+    private static void runPartTwo() 
+    {
+        System.out.println("====================================================");
+        System.out.println("PART 2: MULTITHREADED ARRAY REDUCTION");
+        System.out.println("====================================================");
+
+        int[] array = generateArray(ARRAY_SIZE);
+        System.out.printf("Initialized %,d integers in the range %,d to %,d.%n", ARRAY_SIZE, RANDOM_MIN, RANDOM_MAX);
+
+        int[] threadCounts = {1, 2, 4, 8};
+        BenchmarkResult[] rawResults = new BenchmarkResult[threadCounts.length];
+        BenchmarkResult[] results = new BenchmarkResult[threadCounts.length];
+
+        for (int threadCount : threadCounts) 
+        {
+            runBenchmark(array, threadCount, 0.0);
+        }
+
+        for (int i = 0; i < threadCounts.length; i++) 
+        {
+            rawResults[i] = measureAverage(array, threadCounts[i], 3);
+        }
+
+        double baselineTimeMs = rawResults[0].getExecutionTimeMs();
+        for (int i = 0; i < threadCounts.length; i++) 
+        {
+            results[i] = rawResults[i].withBaseline(baselineTimeMs);
+        }
+
+        System.out.println("\nParallel Array Reduction Benchmarking Summary (N = 1,000,000)");
+        System.out.printf("%-8s %-18s %-18s %-25s %-12s%n", "Threads", "Execution Time (ms)", "Measured Speedup", "Theoretical Speedup (5%)", "Efficiency");
+        System.out.println("-----------------------------------------------------------------------------------------------");
+        for (BenchmarkResult result : results) 
+        {
+            result.printRow();
+        }
+
+        BenchmarkResult baseline = results[0];
+        System.out.printf("\nFinal array minimum: %,d%n", baseline.getMinimum());
+        System.out.printf("Final array maximum: %,d%n", baseline.getMaximum());
+        System.out.println("All thread configurations should produce the same minimum and maximum.");
+        System.out.println("Synchronization: each worker writes private results; Thread.join() waits " + "for every worker before the main thread performs the final reduction.");
+    }
+
+    private static int[] generateArray(int size) 
+    {
+        int[] array = new int[size];
+        SplittableRandom random = new SplittableRandom();
+        for (int i = 0; i < size; i++) 
+        {
+            array[i] = random.nextInt(RANDOM_MIN, RANDOM_MAX + 1);
+        }
+        return array;
+    }
+
+    private static BenchmarkResult measureAverage(int[] array, int threadCount, int repetitions) 
+    {
+        double totalTimeMs = 0.0;
+        BenchmarkResult lastResult = null;
+        for (int i = 0; i < repetitions; i++) 
+        {
+            lastResult = runBenchmark(array, threadCount, 0.0);
+            totalTimeMs += lastResult.getExecutionTimeMs();
+        }
+        double averageTimeMs = totalTimeMs / repetitions;
+        return new BenchmarkResult(threadCount, averageTimeMs, 1.0, AmdahlLaw.calculateSpeedup(BENCHMARK_SERIAL_FRACTION, threadCount), 1.0 / threadCount, lastResult.getMinimum(), lastResult.getMaximum());
+    }
+
+    private static BenchmarkResult runBenchmark(int[] array, int threadCount, double baselineTimeMs) 
+    {
+        ArrayReductionRunnable[] workers = new ArrayReductionRunnable[threadCount];
+        Thread[] threads = new Thread[threadCount];
+        long startTime = System.nanoTime();
+
+        for (int i = 0; i < threadCount; i++) 
+        {
+            int start = i * array.length / threadCount;
+            int end = (i + 1) * array.length / threadCount;
+            workers[i] = new ArrayReductionRunnable(array, start, end);
+            threads[i] = new Thread(workers[i], "Reduction-Worker-" + i);
+            threads[i].start();
+        }
+
+        for (Thread thread : threads) 
+        {
+            try 
+            {
+                thread.join();
+            } 
+            catch (InterruptedException exception) 
+            {
+                Thread.currentThread().interrupt();
+                throw new RuntimeException("Benchmark interrupted while waiting for workers.", exception);
+            }
+        }
+
+        int globalMin = Integer.MAX_VALUE;
+        int globalMax = Integer.MIN_VALUE;
+        for (ArrayReductionRunnable worker : workers) 
+        {
+            globalMin = Math.min(globalMin, worker.getLocalMin());
+            globalMax = Math.max(globalMax, worker.getLocalMax());
+        }
+
+        long endTime = System.nanoTime();
+        double executionTimeMs = (endTime - startTime) / 1_000_000.0;
+        double measuredSpeedup = baselineTimeMs == 0.0 ? 1.0 : baselineTimeMs / executionTimeMs;
+        double theoreticalSpeedup = AmdahlLaw.calculateSpeedup( BENCHMARK_SERIAL_FRACTION, threadCount);
+        double efficiency = measuredSpeedup / threadCount;
+        return new BenchmarkResult(threadCount, executionTimeMs, measuredSpeedup, theoreticalSpeedup, efficiency, globalMin, globalMax);
+    }
+
+    private static BenchmarkResult runBenchmarkResultWithBaseline( int[] array, int threadCount, double baselineTimeMs, BenchmarkResult original) 
+    {
+        return new BenchmarkResult(threadCount, baselineTimeMs, 1.0, AmdahlLaw.calculateSpeedup(BENCHMARK_SERIAL_FRACTION, threadCount), 1.0, original.getMinimum(), original.getMaximum());
+    }
+}
+
