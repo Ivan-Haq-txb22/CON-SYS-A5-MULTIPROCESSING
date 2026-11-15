@@ -197,3 +197,28 @@ class DAGAnalyzer
         return Math.ceil(numerator / denominator);
     }
 }
+
+class AmdahlLaw 
+{
+    public static double calculateSpeedup(double serialFraction, double cores) 
+    {
+        if (serialFraction < 0.0 || serialFraction > 1.0) 
+        {
+            throw new IllegalArgumentException("Serial fraction must be between 0 and 1.");
+        }
+        if (Double.isInfinite(cores)) 
+        {
+            return 1.0 / serialFraction;
+        }
+        if (cores < 1.0) 
+        {
+            throw new IllegalArgumentException("Core count must be at least 1.");
+        }
+        return 1.0 / (serialFraction + (1.0 - serialFraction) / cores);
+    }
+
+    public static double calculateLimit(double serialFraction) 
+    {
+        return serialFraction == 0.0 ? Double.POSITIVE_INFINITY : 1.0 / serialFraction;
+    }
+}
