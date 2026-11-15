@@ -272,3 +272,51 @@ class ArrayReductionRunnable implements Runnable
         return localMax;
     }
 }
+
+class BenchmarkResult 
+{
+    private final int threadCount;
+    private final double executionTimeMs;
+    private final double measuredSpeedup;
+    private final double theoreticalSpeedup;
+    private final double parallelEfficiency;
+    private final int minimum;
+    private final int maximum;
+
+    public BenchmarkResult(int threadCount, double executionTimeMs, double measuredSpeedup, double theoreticalSpeedup, double parallelEfficiency, int minimum, int maximum) 
+    {
+        this.threadCount = threadCount;
+        this.executionTimeMs = executionTimeMs;
+        this.measuredSpeedup = measuredSpeedup;
+        this.theoreticalSpeedup = theoreticalSpeedup;
+        this.parallelEfficiency = parallelEfficiency;
+        this.minimum = minimum;
+        this.maximum = maximum;
+    }
+
+    public void printRow() 
+    {
+        System.out.printf(Locale.US, "%-8d %-18.3f %-18s %-25s %-12s%n", threadCount, executionTimeMs, String.format(Locale.US, "%.2fx", measuredSpeedup), String.format(Locale.US, "%.2fx", theoreticalSpeedup), String.format(Locale.US, "%.2f%%", parallelEfficiency * 100.0));
+    }
+
+    public double getExecutionTimeMs() 
+    {
+        return executionTimeMs;
+    }
+
+    public BenchmarkResult withBaseline(double baselineTimeMs) 
+    {
+        double speedup = baselineTimeMs / executionTimeMs;
+        return new BenchmarkResult(threadCount, executionTimeMs, speedup, theoreticalSpeedup, speedup / threadCount, minimum, maximum);
+    }
+
+    public int getMinimum() 
+    {
+        return minimum;
+    }
+
+    public int getMaximum() 
+    {
+        return maximum;
+    }
+}
